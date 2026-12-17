@@ -632,9 +632,9 @@ th{font-weight:400;color:var(--cherry);font-size:17px}
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getFirestore,doc as fDoc,collection as fCol,getDoc,setDoc,updateDoc,deleteDoc,onSnapshot as fSnap} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import {getAuth,signInAnonymously,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,linkWithPopup} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getAuth,signInAnonymously,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,linkWithPopup,linkWithRedirect,getRedirectResult,signInWithCredential} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 /* Firebase web settings. These are public identifiers, not secrets: the database rules protect the data. */
-const FIREBASE_CONFIG={apiKey:'AIzaSyDeSwEIAYFYNRSuVvLykvT1EFplFsQfwu8',authDomain:'gmfb-xmas.firebaseapp.com',projectId:'gmfb-xmas',storageBucket:'gmfb-xmas.firebasestorage.app',messagingSenderId:'244047057543',appId:'1:244047057543:web:b475acb5ac2ce4eddede22'};
+const FIREBASE_CONFIG={apiKey:'AIzaSyDeSwEIAYFYNRSuVvLykvT1EFplFsQfwu8',authDomain:location.hostname==='gmfb-xmas.web.app'?'gmfb-xmas.web.app':'gmfb-xmas.firebaseapp.com',projectId:'gmfb-xmas',storageBucket:'gmfb-xmas.firebasestorage.app',messagingSenderId:'244047057543',appId:'1:244047057543:web:b475acb5ac2ce4eddede22'};
 {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -995,15 +995,23 @@ const wrapDoc=s=>({id:s.id,exists:s.exists(),data:()=>s.data(),metadata:s.metada
 function mkDb(){const D=p=>fDoc(fs,p);const own=o=>({...o,ow:uid});
  const docApi=p=>({set:o=>setDoc(D(p),own(o)),update:o=>updateDoc(D(p),own(o)),delete:()=>deleteDoc(D(p)),get:async()=>wrapDoc(await getDoc(D(p))),onSnapshot:(cb,er)=>fSnap(D(p),s=>cb(wrapDoc(s)),er)});
  return{doc:docApi,collection:c=>({doc:id=>docApi(c+'/'+id),onSnapshot:(cb,er)=>fSnap(fCol(fs,c),s=>cb({docs:s.docs,metadata:s.metadata}),er)})}}
+const TAKEN=/credential-already-in-use|email-already-in-use|provider-already-linked/;
+function gFail(e){console.warn(e);const c=e.code||'';if(/popup-closed|cancelled-popup/.test(c))return;
+ const why=/operation-not-allowed/.test(c)?'Google sign-in is switched off in Firebase.':/unauthorized-domain/.test(c)?'This web address isn\'t allowed to use Google sign-in yet.':/permission-denied/.test(c)?'Signed in, but the host spots are taken.':/network/.test(c)?'No connection. Try again.':'Google sign-in didn\'t work.';
+ $('#h-lp').textContent=why+' (code: '+(c||e.message||'unknown')+')';toast(why,1)}
+async function claimHost(){await auth.currentUser.getIdToken(true);uid=auth.currentUser.uid;
+ const a=await db.doc('cfg/admin').get(),H=a.exists&&Array.isArray(a.data().hosts)?a.data().hosts:[];
+ if(H.includes(uid)){}
+ else if(!a.exists){await db.doc('cfg/admin').set({hosts:[uid]});toast('You\'re a host now. Set the host PIN.')}
+ else if(H.length<2){await db.doc('cfg/admin').update({hosts:[...H,uid]});toast('You\'re the second host. Enter the host PIN.')}
+ else toast('That Google account isn\'t a host.',1);
+ refreshAll()}
 $('#h-g').onclick=async()=>{if(!auth)return;const pr=new GoogleAuthProvider();$('#h-g').disabled=true;
- try{try{await linkWithPopup(auth.currentUser,pr)}catch(e){if(/credential-already-in-use|email-already-in-use|provider-already-linked/.test(e.code||''))await signInWithPopup(auth,pr);else throw e}
-  await auth.currentUser.getIdToken(true);uid=auth.currentUser.uid;
-  const H=hostList();
-  if(H.includes(uid)){}
-  else if(!S.admin){await db.doc('cfg/admin').set({hosts:[uid]});toast('You\'re a host now. Set the host PIN.')}
-  else if(H.length<2){await db.doc('cfg/admin').update({hosts:[...H,uid]});toast('You\'re the second host. Enter the host PIN.')}
-  else toast('That Google account isn\'t a host.',1);
-  refreshAll()}catch(e){console.warn(e);if(!/popup-closed|cancelled-popup/.test(e.code||''))toast('Google sign-in didn\'t work.',1)}
+ try{if(matchMedia('(pointer:coarse)').matches){SS.set('xp_gr','1');await linkWithRedirect(auth.currentUser,pr);return}
+  try{await linkWithPopup(auth.currentUser,pr)}catch(e){
+   if(/popup-blocked|operation-not-supported/.test(e.code||'')){SS.set('xp_gr','1');await linkWithRedirect(auth.currentUser,pr);return}
+   if(TAKEN.test(e.code||''))await signInWithPopup(auth,pr);else throw e}
+  await claimHost()}catch(e){gFail(e)}
  $('#h-g').disabled=false};
 (async()=>{let to=setTimeout(()=>banner('Still connecting… check your internet.'),10000);
  if(!FIREBASE_CONFIG.projectId){clearTimeout(to);banner('Live saving isn\'t switched on yet.');hostUI();return}
@@ -1011,6 +1019,9 @@ $('#h-g').onclick=async()=>{if(!auth)return;const pr=new GoogleAuthProvider();$(
   await new Promise((res,rej)=>{let done=false;onAuthStateChanged(auth,async u=>{if(u){uid=u.uid;if(!done){done=true;res()}else refreshAll()}else{try{await signInAnonymously(auth)}catch(e){if(!done){done=true;rej(e)}}}})});
   db=mkDb()}catch(e){console.warn(e);clearTimeout(to);banner('Couldn\'t connect. Reload the page to try again.');return}
  hostUI();
+ if(SS.get('xp_gr')){SS.set('xp_gr',null);go('host');
+  try{const r=await getRedirectResult(auth);if(r)await claimHost()}
+  catch(e){if(TAKEN.test(e.code||'')){try{const cr=GoogleAuthProvider.credentialFromError(e);if(cr){await signInWithCredential(auth,cr);await claimHost()}}catch(e2){gFail(e2)}}else gFail(e)}}
  let first=true;const ok=s=>{if(!s.metadata.fromCache&&first){first=false;clearTimeout(to);banner('')}};
  const err=e=>{clearTimeout(to);if(e&&e.code!=='unavailable')banner('Live updates stopped. Reload the page to reconnect.')};
  db.doc('cfg/party').onSnapshot(s=>{S.party=s.exists?{...s.data()}:{};ok(s);renderInvite();renderSanta();renderMenu();hostUI()},err);
