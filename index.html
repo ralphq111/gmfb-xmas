@@ -669,7 +669,9 @@ const money=b=>{b=String(b||'').trim();return /^\d+(\.\d+)?$/.test(b)?'£'+b:b};
  $('#iv-title').innerHTML=['GMFB','XMAS'].map(w=>'<span class="w">'+[...w].map(ch=>`<span aria-hidden="true" style="color:${cols[i%8]};--r:${[-7,5,-3,8,-6,4,-8,6][i%8]}deg;--y:${[0,-6,4,-3,5,-5,2,-4][i++%8]}px">${ch}</span>`).join('')+'</span>').join(' ')}
 
 /* ---------- door intro ---------- */
-{const d=$('#door');if(!reduce&&!SS.get('xp_door')){d.hidden=false;let opened=false;const open=()=>{if(opened)return;opened=true;SS.set('xp_door','1');d.classList.add('open');setTimeout(()=>{d.classList.add('gone');setTimeout(()=>d.remove(),1700)},700);confetti(80)};d.onclick=open;d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};setTimeout(open,2600)}else d.remove()}
+{const d=$('#door');d.hidden=false;let opened=false;const open=()=>{if(opened)return;opened=true;
+ try{const L=playlist(),i=L.findIndex(s=>s.src==='file');if(i>=0){au.play().catch(()=>{});load(i,true)}}catch(e){}
+ d.classList.add('open');setTimeout(()=>{d.classList.add('gone');setTimeout(()=>d.remove(),reduce?300:1700)},reduce?0:700);confetti(80)};d.onclick=open;d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}}}
 
 /* ---------- confetti ---------- */
 function confetti(n=160){if(reduce)return;const c=$('#confetti'),x=c.getContext('2d'),W=c.width=innerWidth,H=c.height=innerHeight;const C=['#ff3d9a','#b8f135','#d4142f','#ffd34d','#fbd3dc','#17204a'];
