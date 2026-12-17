@@ -553,6 +553,7 @@ th{font-weight:400;color:var(--cherry);font-size:17px}
  <div id="h-login" class="card loginbox">
   <h3 id="h-lt">Host login</h3>
   <p id="h-lp">Enter your host PIN.</p>
+  <button class="btn" type="button" id="h-g" hidden>Sign in with Google</button>
   <form id="hlf">
    <div class="field"><input id="h-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN" aria-label="Host PIN" style="text-align:center;font-size:28px;letter-spacing:.4em"></div>
    <div class="field" id="h-pin2w" hidden><input id="h-pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Repeat PIN" aria-label="Repeat host PIN" style="text-align:center;font-size:28px;letter-spacing:.4em"></div>
@@ -628,7 +629,12 @@ th{font-weight:400;color:var(--cherry);font-size:17px}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="card"><h3 id="mo-t"></h3><p id="mo-p"></p><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn cream" id="mo-no">Cancel</button><button class="btn cherry" id="mo-yes">Yes</button></div></div></div>
 
-<script>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getFirestore,doc as fDoc,collection as fCol,getDoc,setDoc,updateDoc,deleteDoc,onSnapshot as fSnap} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {getAuth,signInAnonymously,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,linkWithPopup} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+/* Firebase web settings. These are public identifiers, not secrets: the database rules protect the data. */
+const FIREBASE_CONFIG={apiKey:'AIzaSyDeSwEIAYFYNRSuVvLykvT1EFplFsQfwu8',authDomain:'gmfb-xmas.firebaseapp.com',projectId:'gmfb-xmas',storageBucket:'gmfb-xmas.firebasestorage.app',messagingSenderId:'244047057543',appId:'1:244047057543:web:b475acb5ac2ce4eddede22'};
 {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -645,15 +651,15 @@ let me=LS.get('xp_me',null);if(!me){me=rid();LS.set('xp_me',me)}
 if(!LS.get('xp_clr1',false)){try{localStorage.removeItem('xp_name')}catch(e){}LS.set('xp_clr1',true)}
 let myName=LS.get('xp_name','');
 const S={party:{},host:null,rsvp:[],bring:[],santa:[],wish:[],songs:[],msgs:[],likes:[],scores:[]};
-let db=null,isHost=false;
+let db=null,isHost=false,uid=null;
 const DEF={addr:"Yelsha's base",tl:'3pm – late(ish)',check:'Picky bits & drinks\nWear whatever makes you feel good',on:'Card & board games\nDrinks pon drinks\nGoss'};
 
 /* ---------- ui helpers ---------- */
 let tt;function toast(m,err){const t=$('#toast');t.textContent=m;t.className='toast on'+(err?' err':'');clearTimeout(tt);tt=setTimeout(()=>t.className='toast',2800)}
 function ask(title,body,yes){return new Promise(r=>{$('#mo-t').textContent=title;$('#mo-p').textContent=body;$('#mo-yes').textContent=yes||'Yes';const m=$('#modal');m.classList.add('on');$('#mo-yes').focus();const done=v=>{m.classList.remove('on');$('#mo-yes').onclick=$('#mo-no').onclick=null;r(v)};$('#mo-yes').onclick=()=>done(true);$('#mo-no').onclick=()=>done(false)})}
 function banner(m){const b=$('#banner');b.textContent=m||'';b.classList.toggle('on',!!m)}
-function fail(e,what){console.warn(e);const c=e&&e.code;if(c==='invalid_argument')toast(what==='cfg'?'Only the page owner or an editor can change this.':'Saving needs edit access to this page. Ask the host to add you.',1);else if(c==='quota_exceeded')toast('Party storage is full. The host can delete old songs or notes.',1);else if(c==='resource_exhausted')toast('Slow down a sec, then try again.',1);else toast('Could not save. Check your connection and try again.',1)}
-const need=()=>{if(!db){toast('Live saving is off here. Open the link signed in to Claude.',1);return false}return true};
+function fail(e,what){console.warn(e);const c=e&&e.code;if(c==='permission-denied')toast(what==='cfg'?'Sign in with Google as the host first.':'That isn\'t yours to change.',1);else if(c==='resource-exhausted')toast('The party hit today\'s free limit. Try again tomorrow.',1);else if(c==='invalid-argument')toast('That was too big to save.',1);else toast('Could not save. Check your connection and try again.',1)}
+const need=()=>{if(!db){toast('Still connecting. Try again in a moment.',1);return false}return true};
 function fillName(){for(const id of ['#r-name','#b-name','#sg-by','#m-name','#g-name']){const i=$(id);if(i&&!i.value&&myName)i.value=myName}}
 function rememberName(n){n=n.trim();if(n&&n!==myName){myName=n;LS.set('xp_name',n);fillName()}}
 const money=b=>{b=String(b||'').trim();return /^\d+(\.\d+)?$/.test(b)?'£'+b:b};
@@ -705,7 +711,7 @@ function calLinks(){const t=calTimes();if(!t)return;
  $('#cal-o').href='https://outlook.live.com/calendar/0/deeplink/compose?path=/calendar/action/compose&rru=addevent&subject='+encodeURIComponent('GMFB XMAS')+'&startdt='+ofmt(t[0])+'&enddt='+ofmt(t[1])+'&location='+encodeURIComponent(P('addr'))+'&body='+encodeURIComponent(calDet())}
 $('#calbtn').onclick=e=>{e.stopPropagation();const m=$('#calmenu');const on=!m.classList.contains('on');m.classList.toggle('on',on);$('#calbtn').setAttribute('aria-expanded',on)};
 document.addEventListener('click',e=>{if(!e.target.closest('.cal')){$('#calmenu').classList.remove('on');$('#calbtn').setAttribute('aria-expanded','false')}});
-let dl=null;(window.claude&&window.claude.use?window.claude.use('downloads'):Promise.resolve(null)).then(d=>{dl=d;if(!d)$('#cal-ics').hidden=true}).catch(()=>{$('#cal-ics').hidden=true});
+const dl={save:async({filename,data})=>{const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}};
 $('#cal-ics').onclick=async()=>{const t=calTimes();if(!t)return;const e=s=>String(s||'').replace(/[\\,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//GMFB//EN','BEGIN:VEVENT','UID:'+rid()+'@gmfb','DTSTAMP:'+cfmt(new Date()),'DTSTART:'+cfmt(t[0]),'DTEND:'+cfmt(t[1]),'SUMMARY:GMFB XMAS','LOCATION:'+e(P('addr')),'DESCRIPTION:'+e(calDet()),'END:VEVENT','END:VCALENDAR'].join('\r\n');
  if(!dl){toast('Use the Google or Outlook link instead.',1);return}try{await dl.save({filename:'gmfb-xmas.ics',data:new Blob([ics],{type:'text/calendar'})})}catch(err){toast('Download was cancelled.',1)}};
@@ -920,7 +926,7 @@ function myBest(){const r=S.scores.find(s=>s.id===me);return r?+r.score||0:LS.ge
 const topScore=()=>S.scores.reduce((a,s)=>Math.max(a,+s.score||0),0);
 function gEnd(){G.over=true;keys={};beep('over');const best=myBest(),nb=G.score>best&&G.score>0;if(G.score>LS.get('xp_best',0))LS.set('xp_best',G.score);
  if(nb)confetti(G.score>topScore()?220:120);
- gOverlay(nb?(G.score>topScore()?'New high score!':'New best!'):'Game over',G.score,nb?(db?'Get your name on the leaderboard.':'Open the page signed in to Claude to post your score.'):'Your best is '+best+'. Go again?','Play again',nb&&!!db);setTimeout(draw,0)}
+ gOverlay(nb?(G.score>topScore()?'New high score!':'New best!'):'Game over',G.score,nb?(db?'Get your name on the leaderboard.':'Still connecting, so this score can\'t be posted.'):'Your best is '+best+'. Go again?','Play again',nb&&!!db);setTimeout(draw,0)}
 $('#g-play').onclick=gStart;
 $('#g-pause').onclick=()=>{if(G&&G.paused&&!G.over)gStart();else gPause()};
 const setMute=()=>{$('#g-mute').textContent=sound?'Sound on':'Sound off';$('#g-mute').setAttribute('aria-pressed',!sound)};setMute();
@@ -945,9 +951,11 @@ document.addEventListener('click',async e=>{const d=e.target.closest('[data-del]
  const s=e.target.closest('[data-del-song]');if(s){e.stopPropagation();if(need())delSong(s.dataset.delSong)}});
 
 /* ---------- Host ---------- */
-const hostOk=()=>!!(S.host&&S.host.h&&SS.get('xp_host')===S.host.h);
-function hostUI(){const has=S.host&&S.host.h;$('#h-login').hidden=isHost;$('#h-panel').hidden=!isHost;$('#h-out').hidden=!isHost;
- $('#h-lt').textContent=has?'Host login':'Set your host PIN';$('#h-lp').textContent=has?'Enter your host PIN.':'Pick a PIN of 4 to 8 digits. Only the page owner can set this.';
+const isAdm=()=>!!(S.admin&&uid&&S.admin.ow===uid);
+const hostOk=()=>isAdm()&&!!(S.host&&S.host.h&&SS.get('xp_host')===S.host.h);
+function hostUI(){const has=S.host&&S.host.h,adm=isAdm();$('#h-login').hidden=isHost;$('#h-panel').hidden=!isHost;$('#h-out').hidden=!isHost;
+ $('#h-g').hidden=adm||!db;$('#hlf').hidden=!adm;
+ $('#h-lt').textContent=!adm?'Host login':has?'Host login':'Set your host PIN';$('#h-lp').textContent=!db?'Connecting…':!adm?(S.admin?'Sign in with the host\'s Google account.':'Sign in with Google to become the host. The first Google account to do this is the host.'):has?'Enter your host PIN.':'Pick a PIN of 4 to 8 digits.';
  $('#h-pin2w').hidden=!!has;$('#h-go').textContent=has?'Log in':'Save PIN';
  if(isHost){const p=S.party||{};if(!$('#pf').contains(document.activeElement)){$('#p-date').value=p.date||'';$('#p-time').value=p.time||'15:00';$('#p-end').value=p.end||'';$('#p-tl').value=P('tl');$('#p-addr').value=P('addr');$('#p-check').value=P('check');$('#p-on').value=P('on')}
   if(document.activeElement!==$('#d-budget'))$('#d-budget').value=p.budget||''}}
@@ -978,12 +986,28 @@ $('#df').onsubmit=async e=>{e.preventDefault();if(!need())return;const seen=new 
 function refreshAll(){isHost=hostOk();renderInvite();renderRsvp();renderSanta();renderMenu();renderSongs();renderMsgs();renderScores();hostUI()}
 fillName();setPlus(0);rCheck();refreshAll();draw();go(location.hash.slice(1));
 const rows=snap=>snap.docs.map(d=>({id:d.id,...d.data()}));
-(async()=>{let to=setTimeout(()=>banner('Still connecting… make sure you\'re signed in to Claude.'),10000);
- try{db=await(window.claude&&window.claude.use?window.claude.use('db'):Promise.resolve(null))}catch(e){db=null}
- if(!db){clearTimeout(to);banner('Live updates are off on this view. Open the link signed in to Claude to RSVP, pull your Secret Santa and post.');return}
+/* ---------- Firebase ---------- */
+let fs=null,auth=null;
+const wrapDoc=s=>({id:s.id,exists:s.exists(),data:()=>s.data(),metadata:s.metadata});
+function mkDb(){const D=p=>fDoc(fs,p);const own=o=>({...o,ow:uid});
+ const docApi=p=>({set:o=>setDoc(D(p),own(o)),update:o=>updateDoc(D(p),own(o)),delete:()=>deleteDoc(D(p)),get:async()=>wrapDoc(await getDoc(D(p))),onSnapshot:(cb,er)=>fSnap(D(p),s=>cb(wrapDoc(s)),er)});
+ return{doc:docApi,collection:c=>({doc:id=>docApi(c+'/'+id),onSnapshot:(cb,er)=>fSnap(fCol(fs,c),s=>cb({docs:s.docs,metadata:s.metadata}),er)})}}
+$('#h-g').onclick=async()=>{if(!auth)return;const pr=new GoogleAuthProvider();$('#h-g').disabled=true;
+ try{try{await linkWithPopup(auth.currentUser,pr)}catch(e){if(/credential-already-in-use|email-already-in-use|provider-already-linked/.test(e.code||''))await signInWithPopup(auth,pr);else throw e}
+  await auth.currentUser.getIdToken(true);uid=auth.currentUser.uid;
+  if(!S.admin){await db.doc('cfg/admin').set({});toast('You\'re the host now. Set your PIN.')}else if(S.admin.ow!==uid)toast('That Google account isn\'t the host.',1);
+  refreshAll()}catch(e){console.warn(e);if(!/popup-closed|cancelled-popup/.test(e.code||''))toast('Google sign-in didn\'t work.',1)}
+ $('#h-g').disabled=false};
+(async()=>{let to=setTimeout(()=>banner('Still connecting… check your internet.'),10000);
+ if(!FIREBASE_CONFIG.projectId){clearTimeout(to);banner('Live saving isn\'t switched on yet.');hostUI();return}
+ try{const app=initializeApp(FIREBASE_CONFIG);fs=getFirestore(app);auth=getAuth(app);
+  await new Promise((res,rej)=>{let done=false;onAuthStateChanged(auth,async u=>{if(u){uid=u.uid;if(!done){done=true;res()}else refreshAll()}else{try{await signInAnonymously(auth)}catch(e){if(!done){done=true;rej(e)}}}})});
+  db=mkDb()}catch(e){console.warn(e);clearTimeout(to);banner('Couldn\'t connect. Reload the page to try again.');return}
+ hostUI();
  let first=true;const ok=s=>{if(!s.metadata.fromCache&&first){first=false;clearTimeout(to);banner('')}};
  const err=e=>{clearTimeout(to);if(e&&e.code!=='unavailable')banner('Live updates stopped. Reload the page to reconnect.')};
  db.doc('cfg/party').onSnapshot(s=>{S.party=s.exists?{...s.data()}:{};ok(s);renderInvite();renderSanta();renderMenu();hostUI()},err);
+ db.doc('cfg/admin').onSnapshot(s=>{S.admin=s.exists?s.data():null;refreshAll()},err);
  db.doc('cfg/host').onSnapshot(s=>{S.host=s.exists?s.data():null;isHost=hostOk();hostUI();renderMenu();renderSongs();renderMsgs();renderScores()},err);
  const sub=(col,key,fn)=>db.collection(col).onSnapshot(s=>{S[key]=rows(s);ok(s);fn()},err);
  sub('rsvp','rsvp',renderRsvp);sub('bring','bring',renderMenu);sub('santa','santa',renderSanta);sub('wish','wish',()=>stage(true));

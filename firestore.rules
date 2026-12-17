@@ -1,0 +1,49 @@
+rules_version = '2';
+// GMFB XMAS. Everyone can read. Guests sign in anonymously (automatic).
+// Every saved document carries "ow", the user id of whoever saved it.
+// The host is the first Google account recorded in cfg/admin.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function host() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/cfg/admin)
+        && get(/databases/$(database)/documents/cfg/admin).data.ow == request.auth.uid;
+    }
+    function mine() { return signedIn() && request.resource.data.ow == request.auth.uid; }
+    function owner() { return signedIn() && resource.data.get('ow', '') == request.auth.uid; }
+
+    match /cfg/admin {
+      allow read: if true;
+      allow create: if mine()
+        && request.auth.token.email != null
+        && request.resource.data.keys().hasOnly(['ow']);
+    }
+    match /cfg/{docId} {
+      allow read: if true;
+      allow write: if docId != 'admin' && host() && mine();
+    }
+
+    // Guests' own entries: anyone signed in adds, only the writer changes, writer or host deletes.
+    match /{col}/{docId} {
+      allow read: if col in ['rsvp', 'bring', 'msgs', 'likes', 'scores', 'songs', 'wish', 'santa', 'audio'];
+      allow create: if col in ['rsvp', 'bring', 'msgs', 'likes', 'scores', 'songs', 'wish'] && mine();
+      allow update: if col in ['rsvp', 'bring', 'msgs', 'likes', 'scores'] && mine() && owner();
+      allow update: if col == 'wish' && mine();
+      allow delete: if col in ['rsvp', 'bring', 'msgs', 'likes', 'scores', 'songs'] && (owner() || host());
+      allow delete: if col == 'wish' && host();
+
+      // Secret Santa: the host makes the draw; a guest can open an unopened present,
+      // then only that guest can lock it with their PIN.
+      allow create, delete: if col == 'santa' && host();
+      allow update: if col == 'santa' && mine()
+        && (resource.data.pulled == false || owner())
+        && request.resource.data.name == resource.data.name
+        && request.resource.data.draw == resource.data.draw
+        && request.resource.data.n == resource.data.n;
+
+      // Uploaded song audio: host only.
+      allow create, update, delete: if col == 'audio' && host();
+    }
+  }
+}

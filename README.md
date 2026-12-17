@@ -1,9 +1,7 @@
 ﻿# GMFB XMAS
 
-Backup of the GMFB XMAS party site (a single `index.html`).
+The GMFB XMAS party site: one `index.html`, hosted on GitHub Pages, saving live to Firebase (project `gmfb-xmas`, free plan).
 
-The live site is the Claude artifact: https://claude.ai/artifact/KXps7RzA1qPG9HH7iHzZ1g
-
-Opened anywhere else, the page shows the invite, countdown, intro and game,
-but RSVPs, Secret Santa, the menu, the board, scores, the playlist and the
-host login only save inside Claude.
+- Guests are signed in anonymously in the background, so they need no account.
+- The host signs in with Google in the Host tab. The first Google account to do so becomes the host.
+- `firestore.rules` holds the database security rules. Deploy changes with `firebase deploy --only firestore:rules`.
