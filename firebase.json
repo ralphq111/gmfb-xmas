@@ -1,5 +1,21 @@
 {
   "firestore": {
     "rules": "firestore.rules"
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "**/.*",
+      ".git",
+      ".git/**",
+      "**/.git/**",
+      "**/node_modules/**",
+      "firebase.json",
+      "firestore.rules",
+      "README.md",
+      "*.ps1",
+      "*.txt",
+      "*.log"
+    ]
   }
 }
