@@ -2,3 +2,4 @@
 sdkconfig.txt
 setup-firebase.ps1
 .firebase/
+push-github.ps1
