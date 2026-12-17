@@ -953,11 +953,12 @@ document.addEventListener('click',async e=>{const d=e.target.closest('[data-del]
  const s=e.target.closest('[data-del-song]');if(s){e.stopPropagation();if(need())delSong(s.dataset.delSong)}});
 
 /* ---------- Host ---------- */
-const isAdm=()=>!!(S.admin&&uid&&S.admin.ow===uid);
+const hostList=()=>(S.admin&&Array.isArray(S.admin.hosts))?S.admin.hosts:[];
+const isAdm=()=>!!(uid&&hostList().includes(uid));
 const hostOk=()=>isAdm()&&!!(S.host&&S.host.h&&SS.get('xp_host')===S.host.h);
 function hostUI(){const has=S.host&&S.host.h,adm=isAdm();$('#h-login').hidden=isHost;$('#h-panel').hidden=!isHost;$('#h-out').hidden=!isHost;
  $('#h-g').hidden=adm||!db;$('#hlf').hidden=!adm;
- $('#h-lt').textContent=!adm?'Host login':has?'Host login':'Set your host PIN';$('#h-lp').textContent=!db?'Connecting…':!adm?(S.admin?'Sign in with the host\'s Google account.':'Sign in with Google to become the host. The first Google account to do this is the host.'):has?'Enter your host PIN.':'Pick a PIN of 4 to 8 digits.';
+ $('#h-lt').textContent=!adm?'Host login':has?'Host login':'Set your host PIN';$('#h-lp').textContent=!db?'Connecting…':!adm?(hostList().length>=2?'Sign in with one of the hosts\' Google accounts.':hostList().length===1?'One host so far. Sign in with Google to become the second host.':'Sign in with Google to become a host. The first two Google accounts to do this are the hosts.'):has?'Enter your host PIN.':'Pick a PIN of 4 to 8 digits.';
  $('#h-pin2w').hidden=!!has;$('#h-go').textContent=has?'Log in':'Save PIN';
  if(isHost){const p=S.party||{};if(!$('#pf').contains(document.activeElement)){$('#p-date').value=p.date||'';$('#p-time').value=p.time||'15:00';$('#p-end').value=p.end||'';$('#p-tl').value=P('tl');$('#p-addr').value=P('addr');$('#p-check').value=P('check');$('#p-on').value=P('on')}
   if(document.activeElement!==$('#d-budget'))$('#d-budget').value=p.budget||''}}
@@ -997,7 +998,11 @@ function mkDb(){const D=p=>fDoc(fs,p);const own=o=>({...o,ow:uid});
 $('#h-g').onclick=async()=>{if(!auth)return;const pr=new GoogleAuthProvider();$('#h-g').disabled=true;
  try{try{await linkWithPopup(auth.currentUser,pr)}catch(e){if(/credential-already-in-use|email-already-in-use|provider-already-linked/.test(e.code||''))await signInWithPopup(auth,pr);else throw e}
   await auth.currentUser.getIdToken(true);uid=auth.currentUser.uid;
-  if(!S.admin){await db.doc('cfg/admin').set({});toast('You\'re the host now. Set your PIN.')}else if(S.admin.ow!==uid)toast('That Google account isn\'t the host.',1);
+  const H=hostList();
+  if(H.includes(uid)){}
+  else if(!S.admin){await db.doc('cfg/admin').set({hosts:[uid]});toast('You\'re a host now. Set the host PIN.')}
+  else if(H.length<2){await db.doc('cfg/admin').update({hosts:[...H,uid]});toast('You\'re the second host. Enter the host PIN.')}
+  else toast('That Google account isn\'t a host.',1);
   refreshAll()}catch(e){console.warn(e);if(!/popup-closed|cancelled-popup/.test(e.code||''))toast('Google sign-in didn\'t work.',1)}
  $('#h-g').disabled=false};
 (async()=>{let to=setTimeout(()=>banner('Still connecting… check your internet.'),10000);

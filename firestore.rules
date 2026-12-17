@@ -8,16 +8,24 @@ service cloud.firestore {
     function host() {
       return signedIn()
         && exists(/databases/$(database)/documents/cfg/admin)
-        && get(/databases/$(database)/documents/cfg/admin).data.ow == request.auth.uid;
+        && get(/databases/$(database)/documents/cfg/admin).data.hosts.hasAny([request.auth.uid]);
     }
     function mine() { return signedIn() && request.resource.data.ow == request.auth.uid; }
     function owner() { return signedIn() && resource.data.get('ow', '') == request.auth.uid; }
 
     match /cfg/admin {
       allow read: if true;
+      // The first two Google accounts to sign in to the Host tab become the hosts.
       allow create: if mine()
         && request.auth.token.email != null
-        && request.resource.data.keys().hasOnly(['ow']);
+        && request.resource.data.keys().hasOnly(['ow', 'hosts'])
+        && request.resource.data.hosts == [request.auth.uid];
+      allow update: if mine()
+        && request.auth.token.email != null
+        && request.resource.data.keys().hasOnly(['ow', 'hosts'])
+        && resource.data.hosts.size() < 2
+        && !resource.data.hosts.hasAny([request.auth.uid])
+        && request.resource.data.hosts == resource.data.hosts.concat([request.auth.uid]);
     }
     match /cfg/{docId} {
       allow read: if true;
